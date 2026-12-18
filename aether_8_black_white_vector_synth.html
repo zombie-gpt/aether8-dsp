@@ -1,0 +1,1023 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AETHER-8 // Stochastic Modular Drum Synth</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-void: #000000;
+            --bg-panel: #000000;
+            --bg-module: #050505;
+            --border-subtle: #ffffff;
+            --accent-emerald: #ffffff;
+            --accent-amber: #ffffff;
+            --accent-rose: #ffffff;
+            --text-main: #ffffff;
+            --text-dim: #b3b3b3;
+        }
+        body {
+            font-family: 'Space Grotesk', sans-serif;
+            background-color: var(--bg-void);
+            background-image:
+                linear-gradient(to right, rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+            background-size: 24px 24px;
+            color: var(--text-main);
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .font-mono-tech { font-family: 'JetBrains Mono', monospace; }
+
+        /* Crisp 1px vector faders */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+            width: 100%;
+        }
+        input[type="range"]::-webkit-slider-runnable-track {
+            height: 1px;
+            border-radius: 0;
+            background: #ffffff;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 14px;
+            width: 8px;
+            border-radius: 0;
+            background: #000000;
+            border: 1px solid #ffffff;
+            margin-top: -7px;
+            transition: background 0.08s ease;
+        }
+        input[type="range"]:active::-webkit-slider-thumb {
+            background: #ffffff;
+        }
+        .slider-amber::-webkit-slider-thumb,
+        .slider-rose::-webkit-slider-thumb {
+            background: #000000 !important;
+            border: 1px solid #ffffff !important;
+            box-shadow: none !important;
+        }
+
+        /* Vector sequencer step pads */
+        .step-pad {
+            position: relative;
+            transition: background 0.06s ease, color 0.06s ease;
+            border-radius: 0;
+        }
+        .step-off { background: #000000; border: 1px solid rgba(255, 255, 255, 0.35); }
+        .step-off-beat { background: #000000; border: 1px solid #ffffff; }
+        .step-on {
+            background: #ffffff;
+            border: 1px solid #ffffff;
+            color: #000000;
+            box-shadow: none;
+        }
+        .step-accent {
+            background: #000000;
+            border: 2px solid #ffffff;
+            color: #ffffff;
+            box-shadow: inset 0 0 0 2px #000000, inset 0 0 0 4px #ffffff;
+        }
+        .step-ghost {
+            background: #000000;
+            border: 1px dashed #ffffff;
+            color: #ffffff;
+        }
+        .step-playhead {
+            outline: 2px solid #ffffff;
+            outline-offset: -3px;
+            z-index: 10;
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-2 sm:p-4 md:p-6">
+
+    <!-- Main Modular Console -->
+    <div class="w-full max-w-[1400px] bg-black border border-white rounded-none overflow-hidden flex flex-col">
+
+        <!-- Top Transport & Header -->
+        <header class="bg-black border-b border-white px-4 py-3 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div id="ledPulse" class="w-3.5 h-3.5 rounded-none bg-black border border-white transition-all duration-75"></div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">AETHER-8</h1>
+                        <span class="px-2 py-0.5 rounded-none bg-white text-black border border-white font-mono-tech text-[10px] font-bold">VECTOR DSP</span>
+                    </div>
+                    <p class="text-[10px] font-mono-tech text-white/75">8-VOICE WAVEFOLDER • TRANSIENT CRUNCH • DUAL BUS • 1px GRID</p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                <button id="playBtn" class="px-5 py-2 rounded-none bg-white hover:bg-black hover:text-white border border-white text-black font-mono-tech font-bold text-xs tracking-wider active:scale-95 transition flex items-center gap-2">
+                    <span id="playIcon">▶</span> <span id="playText">PLAY</span>
+                </button>
+
+                <div class="flex items-center gap-2 bg-black border border-white rounded-none px-3 py-1.5">
+                    <span class="text-[10px] font-mono-tech text-white/80">BPM</span>
+                    <input type="number" id="bpmInput" min="60" max="220" value="128" class="w-12 bg-transparent text-white font-mono-tech font-bold text-sm text-center focus:outline-none">
+                </div>
+
+                <div class="flex items-center gap-2 bg-black border border-white rounded-none px-3 py-1.5 w-28 sm:w-32">
+                    <span class="text-[10px] font-mono-tech text-white/80">SWG</span>
+                    <input type="range" id="swingSlider" min="0" max="45" value="8" class="slider-amber">
+                    <span id="swingVal" class="text-[10px] font-mono-tech text-white w-7 text-right">8%</span>
+                </div>
+
+                <button id="mutateBtn" class="px-3 py-2 rounded-none bg-black hover:bg-white hover:text-black border border-white text-white font-mono-tech font-bold text-[10px] transition">
+                    MUTATE ALL
+                </button>
+                <button id="clearBtn" class="px-3 py-2 rounded-none bg-black hover:bg-white hover:text-black border border-white text-white font-mono-tech font-bold text-[10px] transition">
+                    CLEAR
+                </button>
+                <button id="exportBarBtn" class="px-3 py-2 rounded-none bg-black hover:bg-white hover:text-black border border-white text-white font-mono-tech font-bold text-[10px] transition">
+                    ● EXPORT 1 BAR WAV
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Workspace -->
+        <div class="p-3 sm:p-5 flex flex-col gap-4">
+
+            <!-- Sequencer Matrix -->
+            <div class="bg-black border border-white rounded-none p-3 sm:p-4 overflow-x-auto no-scrollbar">
+                <div class="min-w-[820px] flex flex-col gap-1.5" id="sequencerMatrix">
+                    <!-- Header row -->
+                    <div class="grid grid-cols-[190px_repeat(16,minmax(0,1fr))] gap-1.5 mb-1 items-end">
+                        <div class="flex justify-between text-[9px] font-mono-tech text-white/75 px-1">
+                            <span>VOICE / EUCLID / MUTE</span>
+                            <span>PROB</span>
+                        </div>
+                        <div id="stepHeaders" class="contents"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Lower Modular Deck -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+                <!-- Selected Voice Synthesis & Sound Contour (8 cols) -->
+                <div class="lg:col-span-8 bg-black border border-white rounded-none p-4 flex flex-col gap-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white pb-2.5">
+                        <div class="flex items-center gap-2.5">
+                            <span id="voiceBadge" class="px-2 py-0.5 rounded-none bg-white text-black font-mono-tech font-bold text-xs">01 SUB KICK</span>
+                            <span class="text-[10px] font-mono-tech text-white/75">ENGINE:</span>
+                            <select id="engineSelect" class="bg-black border border-white rounded-none px-2 py-0.5 text-[10px] font-mono-tech text-white focus:outline-none">
+                                <option value="membrane">MEMBRANE (SUB/PUNCH)</option>
+                                <option value="fm_metal">FM METALLIC (HAT/CYM)</option>
+                                <option value="cymbal_metal">LONG CYMBAL / OH</option>
+                                <option value="snare_phys">PHYSICAL SNARE</option>
+                                <option value="comb_perc">COMB RESONATOR</option>
+                                <option value="noise_grain">GRANULAR NOISE</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button id="euclidBtn" class="px-2.5 py-1 rounded-none bg-black hover:bg-white hover:text-black border border-white text-white font-mono-tech text-[10px] font-bold transition">
+                                + EUCLID HIT
+                            </button>
+                            <button id="randVoiceBtn" class="px-2.5 py-1 rounded-none bg-black hover:bg-white hover:text-black border border-white text-white font-mono-tech text-[10px] font-bold transition">
+                                RAND VOICE
+                            </button>
+                            <button id="trigBtn" class="px-3 py-1 rounded-none bg-white hover:bg-black hover:text-white border border-white text-black font-mono-tech text-[10px] font-bold transition">
+                                TRIGGER
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Sound Contour & Parameters Grid -->
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <!-- Real-time Contour Visualizer (4 cols) -->
+                        <div class="md:col-span-4 bg-black border border-white rounded-none p-2 flex flex-col justify-between">
+                            <div class="flex justify-between text-[9px] font-mono-tech text-white/75 mb-1">
+                                <span>SOUND CONTOUR (AMP + PITCH)</span>
+                                <span class="text-white">ENV</span>
+                            </div>
+                            <canvas id="contourCanvas" class="w-full h-24 block rounded-none"></canvas>
+                        </div>
+
+                        <!-- Sliders (8 cols) -->
+                        <div class="md:col-span-8 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                            <div class="bg-black p-2.5 rounded-none border border-white/75 flex flex-col gap-1.5">
+                                <div class="flex justify-between text-[10px] font-mono-tech"><span class="text-white/75">PITCH</span><span id="pitchVal" class="text-white">40%</span></div>
+                                <input type="range" id="pitchSlider" min="0" max="100" value="40">
+                            </div>
+                            <div class="bg-black p-2.5 rounded-none border border-white/75 flex flex-col gap-1.5">
+                                <div class="flex justify-between text-[10px] font-mono-tech"><span class="text-white/75">ATTACK</span><span id="attackVal" class="text-white">5%</span></div>
+                                <input type="range" id="attackSlider" min="0" max="100" value="5">
+                            </div>
+                            <div class="bg-black p-2.5 rounded-none border border-white/75 flex flex-col gap-1.5">
+                                <div class="flex justify-between text-[10px] font-mono-tech"><span class="text-white/75">DECAY</span><span id="decayVal" class="text-white">55%</span></div>
+                                <input type="range" id="decaySlider" min="5" max="100" value="55">
+                            </div>
+                            <div class="bg-black p-2.5 rounded-none border border-white/75 flex flex-col gap-1.5">
+                                <div class="flex justify-between text-[10px] font-mono-tech"><span class="text-white/75">P. DROP</span><span id="pdropVal" class="text-white">70%</span></div>
+                                <input type="range" id="pdropSlider" min="0" max="100" value="70" class="slider-amber">
+                            </div>
+
+                            <div class="bg-black p-2.5 rounded-none border border-white/75 flex flex-col gap-1.5">
+                                <div class="flex justify-between text-[10px] font-mono-tech"><span class="text-white/75">WAVEFOLD</span><span id="foldVal" class="text-white">20%</span></div>
+                                <input type="range" id="foldSlider" min="0" max="100" value="20" class="slider-rose">
+                            </div>
+                            <div class="bg-black p-2.5 rounded-none border border-white/75 flex flex-col gap-1.5">
+                                <div class="flex justify-between text-[10px] font-mono-tech"><span class="text-white/75">FM / SNAP</span><span id="fmVal" class="text-white">25%</span></div>
+                                <input type="range" id="fmSlider" min="0" max="100" value="25">
+                            </div>
+                            <div class="bg-black p-2.5 rounded-none border border-white/75 flex flex-col gap-1.5">
+                                <div class="flex justify-between text-[10px] font-mono-tech"><span class="text-white/75">TONE</span><span id="toneVal" class="text-white">60%</span></div>
+                                <input type="range" id="toneSlider" min="0" max="100" value="60">
+                            </div>
+                            <div class="bg-black p-2.5 rounded-none border border-white/75 flex flex-col gap-1.5">
+                                <div class="flex justify-between text-[10px] font-mono-tech"><span class="text-white/75">LEVEL</span><span id="volVal" class="text-white">90%</span></div>
+                                <input type="range" id="volSlider" min="0" max="100" value="90">
+                            </div>
+                            <div class="bg-black p-2.5 rounded-none border border-white flex flex-col gap-1.5 sm:col-span-4">
+                                <div class="flex justify-between text-[10px] font-mono-tech"><span class="text-white font-bold">TRANSIENT SNAP / PUNCH</span><span id="transVal" class="text-white font-bold">65%</span></div>
+                                <input type="range" id="transSlider" min="0" max="100" value="65" class="slider-amber">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Master Bus DSP & Scope (4 cols) -->
+                <div class="lg:col-span-4 bg-black border border-white rounded-none p-4 flex flex-col justify-between gap-3">
+                    <div class="flex justify-between items-center border-b border-white pb-2">
+                        <h2 class="text-xs font-mono-tech font-bold tracking-widest text-white">DUAL MASTER BUS</h2>
+                        <span class="text-[9px] font-mono-tech text-black font-bold bg-white px-1.5 py-0.5 rounded-none">-1.0 dB CRUNCH</span>
+                    </div>
+
+                    <div class="bg-black p-2.5 rounded-none border border-white flex flex-col gap-1">
+                        <div class="flex justify-between text-[9px] font-mono-tech font-bold">
+                            <span class="text-white">DRY: EQ+SAT+LIM</span>
+                            <span id="dryWetVal" class="text-white">25% WET</span>
+                            <span class="text-white">WET: RM+CH+DIST+CMP</span>
+                        </div>
+                        <input type="range" id="dryWetSlider" min="0" max="100" value="25" class="slider-rose">
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div class="bg-black p-2.5 rounded-none border border-white/75 flex flex-col gap-1">
+                            <div class="flex justify-between text-[10px] font-mono-tech"><span class="text-white/75">SATURATION</span><span id="driveVal" class="text-white">45%</span></div>
+                            <input type="range" id="driveSlider" min="0" max="100" value="45" class="slider-rose">
+                        </div>
+                        <div class="bg-black p-2.5 rounded-none border border-white/75 flex flex-col gap-1">
+                            <div class="flex justify-between text-[10px] font-mono-tech"><span class="text-white/75">WET COMP</span><span id="compVal" class="text-white">65%</span></div>
+                            <input type="range" id="compSlider" min="0" max="100" value="65" class="slider-amber">
+                        </div>
+                        <div class="bg-black p-2.5 rounded-none border border-white/75 flex flex-col gap-1">
+                            <div class="flex justify-between text-[10px] font-mono-tech"><span class="text-white/75">RING MOD</span><span id="ringVal" class="text-white">30%</span></div>
+                            <input type="range" id="ringSlider" min="0" max="100" value="30">
+                        </div>
+                        <div class="bg-black p-2.5 rounded-none border border-white/75 flex flex-col gap-1">
+                            <div class="flex justify-between text-[10px] font-mono-tech"><span class="text-white/75">MASTER VOL</span><span id="mvolVal" class="text-white">90%</span></div>
+                            <input type="range" id="mvolSlider" min="0" max="100" value="90">
+                        </div>
+                    </div>
+
+                    <div class="relative bg-black border border-white rounded-none h-24 overflow-hidden">
+                        <canvas id="scopeCanvas" class="w-full h-full block"></canvas>
+                        <span class="absolute top-1 left-2 text-[9px] font-mono-tech text-white/75 pointer-events-none">VECTOR SCOPE</span>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- Status Footer -->
+        <footer class="bg-black border-t border-white px-4 py-2 flex flex-wrap justify-between items-center text-[10px] font-mono-tech text-white/75">
+            <span id="statusText">AETHER-8 READY // CLICK A STEP (1x ON, 2x ACCENT, 3x GHOST) OR PRESS SPACE</span>
+            <span>44.1kHz 16-BIT MONO WAV EXPORT • SHARP TRANSIENT ENGINE</span>
+        </footer>
+    </div>
+
+    <script>
+        const NUM_STEPS = 16;
+        let audioCtx = null;
+        let noiseBuffer = null;
+        let masterIn, dryEqLow, dryEqMid, dryEqHigh, drySat, dryLimiter, dryGain;
+        let wetRingOsc, wetRingGain, wetRingNode, wetChorusDelay, wetChorusLfo, wetChorusLfoGain, wetDist, wetComp, wetGain;
+        let masterGain, analyser, recorderNode;
+        let isPlaying = false;
+        let isRecording = false;
+        let recordedChunks = [];
+        let currentStep = 0;
+        let nextNoteTime = 0;
+        let timerID = null;
+        let bpm = 128;
+        let swing = 8;
+        let selectedVoice = 0;
+
+        // 10 Diverse Modular Drum Voices (with Transient Snap & Long Metallic Cymbals)
+        const voices = [
+            { name: '01 SUB KICK',  engine: 'membrane',     pitch: 32, attack: 1,  decay: 64, pdrop: 82, fold: 28, fm: 18, tone: 50, trans: 80, vol: 98, prob: 100, muted: false },
+            { name: '02 PUNCH KCK', engine: 'membrane',     pitch: 50, attack: 0,  decay: 36, pdrop: 92, fold: 48, fm: 35, tone: 74, trans: 90, vol: 88, prob: 85,  muted: false },
+            { name: '03 SNARE',     engine: 'snare_phys',   pitch: 52, attack: 0,  decay: 40, pdrop: 65, fold: 25, fm: 60, tone: 80, trans: 85, vol: 92, prob: 100, muted: false },
+            { name: '04 CLAP/SNAP', engine: 'noise_grain',  pitch: 60, attack: 1,  decay: 32, pdrop: 22, fold: 35, fm: 45, tone: 82, trans: 75, vol: 80, prob: 90,  muted: false },
+            { name: '05 CH HAT',    engine: 'fm_metal',     pitch: 80, attack: 0,  decay: 14, pdrop: 10, fold: 18, fm: 75, tone: 90, trans: 70, vol: 70, prob: 92,  muted: false },
+            { name: '06 OH HAT',    engine: 'cymbal_metal', pitch: 74, attack: 1,  decay: 78, pdrop: 5,  fold: 14, fm: 72, tone: 86, trans: 55, vol: 66, prob: 75,  muted: false },
+            { name: '07 COMB TOM',  engine: 'comb_perc',    pitch: 45, attack: 1,  decay: 48, pdrop: 55, fold: 38, fm: 55, tone: 68, trans: 65, vol: 80, prob: 80,  muted: false },
+            { name: '08 AETHER FX', engine: 'noise_grain',  pitch: 82, attack: 14, decay: 68, pdrop: 40, fold: 60, fm: 85, tone: 90, trans: 40, vol: 64, prob: 65,  muted: false },
+            { name: '09 CRASH CYM', engine: 'cymbal_metal', pitch: 66, attack: 0,  decay: 96, pdrop: 12, fold: 22, fm: 84, tone: 92, trans: 60, vol: 62, prob: 55,  muted: false },
+            { name: '10 RIDE/BELL', engine: 'cymbal_metal', pitch: 86, attack: 0,  decay: 88, pdrop: 4,  fold: 18, fm: 90, tone: 95, trans: 80, vol: 58, prob: 70,  muted: false },
+        ];
+
+        // 0 = off, 1 = normal, 2 = accent, 3 = ghost (soft)
+        let grid = [
+            [2,0,0,0, 1,0,0,0, 2,0,0,0, 1,0,3,0],
+            [0,0,0,0, 0,0,1,0, 0,0,0,0, 0,0,1,0],
+            [0,0,0,0, 2,0,0,3, 0,0,0,0, 2,0,0,0],
+            [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,1],
+            [1,3,1,3, 1,1,1,3, 1,3,1,1, 1,3,1,2],
+            [0,0,1,0, 0,0,0,0, 0,0,1,0, 0,0,0,0],
+            [0,0,0,1, 0,0,0,0, 0,1,0,0, 0,0,0,1],
+            [0,0,0,0, 0,0,0,2, 0,0,0,0, 0,3,0,0],
+            [2,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0],
+            [0,0,0,0, 1,0,0,0, 0,0,1,0, 0,0,0,1],
+        ];
+
+        function buildWavefolderCurve(amount) {
+            const n = 1024;
+            const curve = new Float32Array(n);
+            const gain = 1 + (amount / 100) * 8.5;
+            for (let i = 0; i < n; i++) {
+                const x = (i * 2) / n - 1;
+                // Asymmetric crisp wavefolder for sharp harmonic crunch
+                const folded = Math.sin(x * gain * (Math.PI / 2) + 0.14 * (amount / 100));
+                curve[i] = Math.tanh(folded * 1.35) * 0.96;
+            }
+            return curve;
+        }
+
+        function initAudio() {
+            if (audioCtx) {
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                return;
+            }
+            const AC = window.AudioContext || window.webkitAudioContext;
+            audioCtx = new AC();
+
+            // Shared noise buffer
+            noiseBuffer = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
+            const data = noiseBuffer.getChannelData(0);
+            for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+
+            masterIn = audioCtx.createGain();
+            masterIn.gain.value = 1.0;
+
+            // --- DRY PATH: 3-Band Punch EQ -> Saturation -> Limiter ---
+            dryEqLow = audioCtx.createBiquadFilter();
+            dryEqLow.type = 'lowshelf'; dryEqLow.frequency.value = 105; dryEqLow.gain.value = 6.5;
+            dryEqMid = audioCtx.createBiquadFilter();
+            dryEqMid.type = 'peaking'; dryEqMid.frequency.value = 3400; dryEqMid.Q.value = 1.6; dryEqMid.gain.value = 5.5;
+            dryEqHigh = audioCtx.createBiquadFilter();
+            dryEqHigh.type = 'highshelf'; dryEqHigh.frequency.value = 8800; dryEqHigh.gain.value = 4.5;
+
+            drySat = audioCtx.createWaveShaper();
+            dryLimiter = audioCtx.createDynamicsCompressor();
+            dryLimiter.threshold.value = -1.0; dryLimiter.knee.value = 0; dryLimiter.ratio.value = 20;
+            dryLimiter.attack.value = 0.0008; dryLimiter.release.value = 0.035;
+            dryGain = audioCtx.createGain();
+
+            // --- WET PATH: Ring Modulator -> Chorus -> Distortion -> Compressor ---
+            wetRingNode = audioCtx.createGain();
+            wetRingNode.gain.value = 0.5;
+            wetRingOsc = audioCtx.createOscillator();
+            wetRingOsc.type = 'sine';
+            wetRingOsc.frequency.value = 180;
+            wetRingGain = audioCtx.createGain();
+            wetRingOsc.connect(wetRingGain).connect(wetRingNode.gain);
+            wetRingOsc.start();
+
+            wetChorusDelay = audioCtx.createDelay(0.05);
+            wetChorusDelay.delayTime.value = 0.018;
+            wetChorusLfo = audioCtx.createOscillator();
+            wetChorusLfo.frequency.value = 1.4;
+            wetChorusLfoGain = audioCtx.createGain();
+            wetChorusLfoGain.gain.value = 0.006;
+            wetChorusLfo.connect(wetChorusLfoGain).connect(wetChorusDelay.delayTime);
+            wetChorusLfo.start();
+
+            wetDist = audioCtx.createWaveShaper();
+            wetComp = audioCtx.createDynamicsCompressor();
+            wetComp.attack.value = 0.002; wetComp.release.value = 0.065;
+            wetGain = audioCtx.createGain();
+
+            masterGain = audioCtx.createGain();
+            masterGain.gain.value = parseInt(document.getElementById('mvolSlider').value, 10) / 100;
+
+            analyser = audioCtx.createAnalyser();
+            analyser.fftSize = 256;
+
+            recorderNode = audioCtx.createScriptProcessor(4096, 1, 1);
+            recorderNode.onaudioprocess = (e) => {
+                if (!isRecording) return;
+                recordedChunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+            };
+
+            // Connect DRY path
+            masterIn.connect(dryEqLow).connect(dryEqMid).connect(dryEqHigh).connect(drySat).connect(dryLimiter).connect(dryGain).connect(masterGain);
+
+            // Connect WET path
+            masterIn.connect(wetRingNode).connect(wetChorusDelay).connect(wetDist).connect(wetComp).connect(wetGain).connect(masterGain);
+
+            masterGain.connect(analyser);
+            masterGain.connect(recorderNode);
+            recorderNode.connect(audioCtx.destination);
+            analyser.connect(audioCtx.destination);
+
+            updateTapeDrive();
+            updateGlueComp();
+            updateRingMod();
+            updateDryWet();
+            drawScope();
+            document.getElementById('statusText').textContent = 'AUDIO ONLINE // DUAL MASTER BUS (DRY EQ/SAT/LIM ↔ WET RM/CH/DIST/CMP)';
+        }
+
+        function updateTapeDrive() {
+            if (!drySat || !wetDist) return;
+            const amt = parseInt(document.getElementById('driveSlider').value, 10);
+            const n = 1024;
+            const curveDry = new Float32Array(n);
+            const curveWet = new Float32Array(n);
+            const kDry = 1.4 + (amt / 100) * 8.0;
+            const kWet = 2.5 + (amt / 100) * 18.0;
+            for (let i = 0; i < n; i++) {
+                const x = (i * 2) / n - 1;
+                // Crunchy asymmetric soft-clipping
+                const asym = x >= 0 ? Math.tanh(x * kDry * 1.15) : Math.tanh(x * kDry * 0.92);
+                curveDry[i] = asym;
+                curveWet[i] = Math.tanh(x * kWet + 0.08 * Math.sin(x * 12));
+            }
+            drySat.curve = curveDry;
+            wetDist.curve = curveWet;
+        }
+
+        function updateGlueComp() {
+            if (!wetComp) return;
+            const amt = parseInt(document.getElementById('compSlider').value, 10) / 100;
+            wetComp.threshold.value = -6 - amt * 26;
+            wetComp.ratio.value = 2 + amt * 12;
+        }
+
+        function updateRingMod() {
+            if (!wetRingOsc || !wetRingGain) return;
+            const amt = parseInt(document.getElementById('ringSlider').value, 10) / 100;
+            wetRingOsc.frequency.value = 45 + amt * 560;
+            wetRingGain.gain.value = amt * 0.9;
+        }
+
+        function updateDryWet() {
+            if (!dryGain || !wetGain) return;
+            const wet = parseInt(document.getElementById('dryWetSlider').value, 10) / 100;
+            dryGain.gain.value = Math.cos(wet * Math.PI * 0.5);
+            wetGain.gain.value = Math.sin(wet * Math.PI * 0.5) * 1.1;
+        }
+
+        function triggerVoice(idx, time, stepState = 1) {
+            if (!audioCtx) initAudio();
+            const v = voices[idx];
+            if (v.muted) return;
+
+            const vel = stepState === 2 ? 1.32 : stepState === 3 ? 0.42 : 0.96;
+            const atk = 0.0005 + (v.attack / 100) * 0.05;
+            const dec = 0.04 + (v.decay / 100) * (v.engine === 'cymbal_metal' ? 1.85 : 0.65);
+            const pNorm = v.pitch / 100;
+            const tNorm = v.tone / 100;
+            const fmNorm = v.fm / 100;
+            const pdNorm = v.pdrop / 100;
+            const trNorm = (v.trans || 0) / 100;
+
+            const bus = audioCtx.createGain();
+            bus.gain.value = (v.vol / 100) * vel;
+
+            if (v.fold > 0) {
+                const folder = audioCtx.createWaveShaper();
+                folder.curve = buildWavefolderCurve(v.fold);
+                bus.connect(folder).connect(masterIn);
+            } else {
+                bus.connect(masterIn);
+            }
+
+            // Sharp Transient Click/Snap Injector
+            if (trNorm > 0.05) {
+                const click = audioCtx.createBufferSource();
+                click.buffer = noiseBuffer;
+                const hp = audioCtx.createBiquadFilter();
+                hp.type = 'highpass';
+                hp.frequency.value = 2800 + tNorm * 4500;
+                const transientClip = audioCtx.createWaveShaper();
+                transientClip.curve = buildWavefolderCurve(65);
+                const cg = audioCtx.createGain();
+                cg.gain.setValueAtTime(trNorm * 0.95, time);
+                cg.gain.exponentialRampToValueAtTime(0.001, time + 0.011);
+                click.connect(hp).connect(transientClip).connect(cg).connect(bus);
+                click.start(time);
+                click.stop(time + 0.018);
+            }
+
+            if (v.engine === 'membrane') {
+                const osc = audioCtx.createOscillator();
+                const g = audioCtx.createGain();
+                const f0 = 32 + pNorm * 140;
+                const fDrop = f0 + pdNorm * 320;
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(fDrop, time);
+                osc.frequency.exponentialRampToValueAtTime(Math.max(20, f0), time + 0.02 + pdNorm * 0.06);
+                g.gain.setValueAtTime(0.001, time);
+                g.gain.linearRampToValueAtTime(1.0, time + atk);
+                g.gain.exponentialRampToValueAtTime(0.001, time + atk + dec);
+                osc.connect(g).connect(bus);
+                osc.start(time);
+                osc.stop(time + atk + dec + 0.02);
+            } else if (v.engine === 'snare_phys') {
+                // Body
+                const osc = audioCtx.createOscillator();
+                const og = audioCtx.createGain();
+                osc.type = 'triangle';
+                const f0 = 110 + pNorm * 220;
+                osc.frequency.setValueAtTime(f0 + pdNorm * 180, time);
+                osc.frequency.exponentialRampToValueAtTime(f0 * 0.6, time + 0.06);
+                og.gain.setValueAtTime(0.001, time);
+                og.gain.linearRampToValueAtTime(0.8, time + atk);
+                og.gain.exponentialRampToValueAtTime(0.001, time + atk + dec * 0.45);
+                osc.connect(og).connect(bus);
+                osc.start(time);
+                osc.stop(time + atk + dec * 0.5);
+
+                // Snare wires
+                const n = audioCtx.createBufferSource();
+                n.buffer = noiseBuffer;
+                const bp = audioCtx.createBiquadFilter();
+                bp.type = 'bandpass';
+                bp.frequency.value = 1200 + tNorm * 3500;
+                bp.Q.value = 1.0 + fmNorm * 2.0;
+                const ng = audioCtx.createGain();
+                ng.gain.setValueAtTime(0.001, time);
+                ng.gain.linearRampToValueAtTime(0.95, time + atk);
+                ng.gain.exponentialRampToValueAtTime(0.001, time + atk + dec);
+                n.connect(bp).connect(ng).connect(bus);
+                n.start(time);
+                n.stop(time + atk + dec + 0.02);
+            } else if (v.engine === 'fm_metal') {
+                const car = audioCtx.createOscillator();
+                const mod = audioCtx.createOscillator();
+                const mg = audioCtx.createGain();
+                const g = audioCtx.createGain();
+                const base = 320 + pNorm * 900;
+                car.type = 'square';
+                mod.type = 'square';
+                car.frequency.setValueAtTime(base, time);
+                mod.frequency.setValueAtTime(base * (1.41 + fmNorm * 3.17), time);
+                mg.gain.setValueAtTime(base * (0.8 + fmNorm * 2.5), time);
+                const hp = audioCtx.createBiquadFilter();
+                hp.type = 'highpass';
+                hp.frequency.value = 2500 + tNorm * 6000;
+                g.gain.setValueAtTime(0.001, time);
+                g.gain.linearRampToValueAtTime(0.55, time + atk);
+                g.gain.exponentialRampToValueAtTime(0.001, time + atk + dec);
+                mod.connect(mg).connect(car.frequency);
+                car.connect(hp).connect(g).connect(bus);
+                mod.start(time);
+                car.start(time);
+                mod.stop(time + atk + dec + 0.02);
+                car.stop(time + atk + dec + 0.02);
+            } else if (v.engine === 'cymbal_metal') {
+                // Multi-oscillator inharmonic metallic cymbal / long open hi-hat
+                const ratios = [1, 1.342, 1.618, 2.13, 2.71, 3.47];
+                const base = 360 + pNorm * 580;
+                const hp = audioCtx.createBiquadFilter();
+                hp.type = 'highpass';
+                hp.frequency.value = 3200 + tNorm * 5000;
+                const g = audioCtx.createGain();
+                g.gain.setValueAtTime(0.001, time);
+                g.gain.linearRampToValueAtTime(0.45, time + atk);
+                g.gain.exponentialRampToValueAtTime(0.001, time + atk + dec);
+                hp.connect(g).connect(bus);
+                ratios.forEach(r => {
+                    const o = audioCtx.createOscillator();
+                    o.type = 'square';
+                    o.frequency.setValueAtTime(base * r * (1 + (fmNorm - 0.5) * 0.25), time);
+                    o.connect(hp);
+                    o.start(time);
+                    o.stop(time + atk + dec + 0.03);
+                });
+                // Sizzle noise tail
+                const n = audioCtx.createBufferSource();
+                n.buffer = noiseBuffer;
+                const ng = audioCtx.createGain();
+                ng.gain.setValueAtTime(0.38, time);
+                ng.gain.exponentialRampToValueAtTime(0.001, time + atk + dec);
+                n.connect(hp);
+                n.start(time);
+                n.stop(time + atk + dec + 0.03);
+            } else if (v.engine === 'comb_perc') {
+                const n = audioCtx.createBufferSource();
+                n.buffer = noiseBuffer;
+                const d = audioCtx.createDelay(0.05);
+                d.delayTime.setValueAtTime(0.002 + (1 - pNorm) * 0.015, time);
+                const fb = audioCtx.createGain();
+                fb.gain.value = 0.72 + tNorm * 0.22;
+                const g = audioCtx.createGain();
+                g.gain.setValueAtTime(0.001, time);
+                g.gain.linearRampToValueAtTime(0.7, time + atk);
+                g.gain.exponentialRampToValueAtTime(0.001, time + atk + dec);
+                n.connect(d);
+                d.connect(fb).connect(d);
+                d.connect(g).connect(bus);
+                n.start(time);
+                n.stop(time + 0.05);
+            } else {
+                // Granular noise burst
+                const n = audioCtx.createBufferSource();
+                n.buffer = noiseBuffer;
+                const f = audioCtx.createBiquadFilter();
+                f.type = 'bandpass';
+                f.frequency.setValueAtTime(300 + pNorm * 4500, time);
+                if (pdNorm > 0) f.frequency.exponentialRampToValueAtTime(180 + tNorm * 1200, time + dec);
+                f.Q.value = 1.2 + fmNorm * 6.0;
+                const g = audioCtx.createGain();
+                g.gain.setValueAtTime(0.001, time);
+                g.gain.linearRampToValueAtTime(0.85, time + atk);
+                g.gain.exponentialRampToValueAtTime(0.001, time + atk + dec);
+                n.connect(f).connect(g).connect(bus);
+                n.start(time, Math.random() * 0.4, atk + dec + 0.02);
+            }
+        }
+
+        function scheduleStep(step, time) {
+            for (let v = 0; v < voices.length; v++) {
+                const state = grid[v][step];
+                if (state > 0 && Math.random() * 100 < voices[v].prob) {
+                    triggerVoice(v, time, state);
+                }
+            }
+            const delayMs = Math.max(0, (time - audioCtx.currentTime) * 1000);
+            setTimeout(() => {
+                document.querySelectorAll('.step-playhead').forEach(el => el.classList.remove('step-playhead'));
+                document.querySelectorAll(`.step-pad[data-step="${step}"]`).forEach(el => el.classList.add('step-playhead'));
+            }, delayMs);
+        }
+
+        function scheduler() {
+            while (nextNoteTime < audioCtx.currentTime + 0.1) {
+                scheduleStep(currentStep, nextNoteTime);
+                let stepDur = 0.25 * (60.0 / bpm);
+                if (currentStep % 2 === 0) stepDur += stepDur * (swing / 100) * 0.6;
+                else stepDur -= stepDur * (swing / 100) * 0.6;
+                nextNoteTime += stepDur;
+                currentStep = (currentStep + 1) % NUM_STEPS;
+            }
+            timerID = setTimeout(scheduler, 25);
+        }
+
+        function togglePlay() {
+            initAudio();
+            isPlaying = !isPlaying;
+            const icon = document.getElementById('playIcon');
+            const text = document.getElementById('playText');
+            const led = document.getElementById('ledPulse');
+            if (isPlaying) {
+                currentStep = 0;
+                nextNoteTime = audioCtx.currentTime + 0.05;
+                scheduler();
+                icon.textContent = '■';
+                text.textContent = 'STOP';
+                led.classList.add('bg-emerald-400', 'shadow-[0_0_12px_#10b981]');
+            } else {
+                clearTimeout(timerID);
+                icon.textContent = '▶';
+                text.textContent = 'PLAY';
+                led.classList.remove('bg-emerald-400', 'shadow-[0_0_12px_#10b981]');
+                document.querySelectorAll('.step-playhead').forEach(el => el.classList.remove('step-playhead'));
+            }
+        }
+
+        function renderMatrix() {
+            const container = document.getElementById('sequencerMatrix');
+            const headers = document.getElementById('stepHeaders');
+            headers.innerHTML = '';
+            for (let s = 0; s < NUM_STEPS; s++) {
+                const h = document.createElement('div');
+                h.className = `text-center text-[10px] font-mono-tech ${s % 4 === 0 ? 'text-emerald-400 font-bold' : 'text-zinc-600'}`;
+                h.textContent = (s + 1).toString().padStart(2, '0');
+                headers.appendChild(h);
+            }
+            container.querySelectorAll('.matrix-row').forEach(r => r.remove());
+
+            voices.forEach((v, vIdx) => {
+                const row = document.createElement('div');
+                row.className = 'matrix-row grid grid-cols-[190px_repeat(16,minmax(0,1fr))] gap-1.5 items-center';
+
+                const isSel = vIdx === selectedVoice;
+                const ctrl = document.createElement('div');
+                ctrl.className = `flex items-center justify-between px-2 py-1.5 rounded-none border cursor-pointer transition ${
+                    isSel ? 'bg-white border-white text-black font-bold' : 'bg-black border-white/50 text-white hover:border-white'
+                }`;
+                ctrl.innerHTML = `
+                    <span class="text-[10px] font-mono-tech font-bold truncate">${v.name}</span>
+                    <div class="flex items-center gap-1">
+                        <span data-prob="${vIdx}" class="text-[9px] font-mono-tech ${isSel ? 'text-black' : 'text-white/80'} w-7 text-right cursor-ns-resize" title="Click to cycle probability">${v.prob}%</span>
+                        <button data-mute="${vIdx}" class="px-1.5 py-0.5 rounded-none text-[9px] font-mono-tech font-bold border ${
+                            v.muted ? 'bg-white text-black border-black' : isSel ? 'bg-black text-white border-black' : 'bg-black text-white border-white/60'
+                        }">${v.muted ? 'M' : '•'}</button>
+                    </div>
+                `;
+                ctrl.addEventListener('click', (e) => {
+                    if (e.target.dataset.mute !== undefined) {
+                        v.muted = !v.muted;
+                        renderMatrix();
+                        return;
+                    }
+                    if (e.target.dataset.prob !== undefined) {
+                        v.prob = v.prob <= 25 ? 100 : v.prob - 25;
+                        renderMatrix();
+                        return;
+                    }
+                    initAudio();
+                    selectVoice(vIdx, true);
+                });
+                row.appendChild(ctrl);
+
+                for (let s = 0; s < NUM_STEPS; s++) {
+                    const state = grid[vIdx][s];
+                    const pad = document.createElement('button');
+                    pad.dataset.step = s;
+                    pad.className = 'step-pad h-8 w-full focus:outline-none';
+                    if (state === 2) pad.classList.add('step-accent');
+                    else if (state === 1) pad.classList.add('step-on');
+                    else if (state === 3) pad.classList.add('step-ghost');
+                    else pad.classList.add(s % 4 === 0 ? 'step-off-beat' : 'step-off');
+
+                    pad.addEventListener('click', () => {
+                        initAudio();
+                        grid[vIdx][s] = (grid[vIdx][s] + 1) % 4;
+                        if (grid[vIdx][s] > 0) triggerVoice(vIdx, audioCtx.currentTime, grid[vIdx][s]);
+                        renderMatrix();
+                    });
+                    row.appendChild(pad);
+                }
+                container.appendChild(row);
+            });
+        }
+
+        const VOICE_PARAMS = ['pitch', 'attack', 'decay', 'pdrop', 'fold', 'fm', 'tone', 'vol', 'trans'];
+        function selectVoice(idx, audition = false) {
+            selectedVoice = idx;
+            const v = voices[idx];
+            document.getElementById('voiceBadge').textContent = v.name;
+            document.getElementById('engineSelect').value = v.engine;
+            VOICE_PARAMS.forEach(p => {
+                document.getElementById(`${p}Slider`).value = v[p];
+                document.getElementById(`${p}Val`).textContent = `${v[p]}%`;
+            });
+            drawContour();
+            renderMatrix();
+            if (audition && audioCtx) triggerVoice(idx, audioCtx.currentTime, 1);
+        }
+
+        function drawContour() {
+            const canvas = document.getElementById('contourCanvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const rect = canvas.getBoundingClientRect();
+            const w = canvas.width = Math.max(1, Math.floor(rect.width));
+            const h = canvas.height = Math.max(1, Math.floor(rect.height));
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, w, h);
+
+            const v = voices[selectedVoice];
+            // Subtle vector waveform grid
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+            ctx.lineWidth = 1;
+            for (let gx = 0; gx < w; gx += 16) {
+                ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
+            }
+            ctx.beginPath();
+            ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2);
+            ctx.stroke();
+
+            // Amp Contour (Solid White Vector Line)
+            const atkX = Math.max(6, (v.attack / 100) * (w * 0.35));
+            const decX = Math.min(w - 6, atkX + 18 + (v.decay / 100) * (w * 0.62));
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(4, h - 6);
+            ctx.lineTo(atkX, 10);
+            ctx.quadraticCurveTo(atkX + (decX - atkX) * 0.25, h - 18, decX, h - 6);
+            ctx.lineTo(w - 4, h - 6);
+            ctx.stroke();
+
+            // Pitch Drop Contour (Dashed White Vector Line)
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.25;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            ctx.moveTo(4, h - 12 - (v.pdrop / 100) * (h - 24));
+            ctx.quadraticCurveTo(w * 0.12, h - 12, w * 0.38, h - 12);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        function drawScope() {
+            const canvas = document.getElementById('scopeCanvas');
+            const ctx = canvas.getContext('2d');
+            const bufLen = analyser.frequencyBinCount;
+            const data = new Uint8Array(bufLen);
+            function loop() {
+                requestAnimationFrame(loop);
+                const rect = canvas.getBoundingClientRect();
+                if (canvas.width !== Math.floor(rect.width) || canvas.height !== Math.floor(rect.height)) {
+                    canvas.width = Math.floor(rect.width);
+                    canvas.height = Math.floor(rect.height);
+                }
+                analyser.getByteTimeDomainData(data);
+                ctx.fillStyle = '#000000';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                // Vector waveform grid
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+                ctx.lineWidth = 1;
+                for (let gx = 0; gx < canvas.width; gx += 16) {
+                    ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, canvas.height); ctx.stroke();
+                }
+                ctx.beginPath();
+                ctx.moveTo(0, canvas.height / 2); ctx.lineTo(canvas.width, canvas.height / 2);
+                ctx.stroke();
+
+                ctx.lineWidth = 1.75;
+                ctx.strokeStyle = '#ffffff';
+                ctx.beginPath();
+                const slice = canvas.width / bufLen;
+                let x = 0;
+                for (let i = 0; i < bufLen; i++) {
+                    const y = (data[i] / 128.0) * (canvas.height / 2);
+                    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                    x += slice;
+                }
+                ctx.lineTo(canvas.width, canvas.height / 2);
+                ctx.stroke();
+            }
+            loop();
+        }
+
+        function generateEuclideanRow(hits, steps = 16) {
+            const row = new Array(steps).fill(0);
+            if (hits <= 0) return row;
+            for (let i = 0; i < steps; i++) {
+                if (Math.floor((i * hits) / steps) !== Math.floor(((i - 1) * hits) / steps)) {
+                    row[i] = i % 4 === 0 ? 2 : 1;
+                }
+            }
+            return row;
+        }
+
+        // Bindings
+        document.getElementById('playBtn').addEventListener('click', togglePlay);
+        document.getElementById('clearBtn').addEventListener('click', () => {
+            grid = voices.map(() => new Array(NUM_STEPS).fill(0));
+            renderMatrix();
+        });
+        document.getElementById('bpmInput').addEventListener('input', (e) => {
+            bpm = Math.max(60, Math.min(220, parseInt(e.target.value, 10) || 128));
+        });
+        document.getElementById('swingSlider').addEventListener('input', (e) => {
+            swing = parseInt(e.target.value, 10);
+            document.getElementById('swingVal').textContent = `${swing}%`;
+        });
+        document.getElementById('engineSelect').addEventListener('change', (e) => {
+            voices[selectedVoice].engine = e.target.value;
+            if (audioCtx) triggerVoice(selectedVoice, audioCtx.currentTime, 1);
+        });
+        document.getElementById('trigBtn').addEventListener('click', () => {
+            initAudio();
+            triggerVoice(selectedVoice, audioCtx.currentTime, 1);
+        });
+        document.getElementById('euclidBtn').addEventListener('click', () => {
+            const hits = Math.floor(Math.random() * 7) + 2;
+            grid[selectedVoice] = generateEuclideanRow(hits, NUM_STEPS);
+            renderMatrix();
+            document.getElementById('statusText').textContent = `EUCLIDEAN PATTERN: ${hits} HITS ON ${voices[selectedVoice].name}`;
+        });
+        document.getElementById('randVoiceBtn').addEventListener('click', () => {
+            const v = voices[selectedVoice];
+            v.pitch = Math.floor(Math.random() * 90) + 5;
+            v.attack = Math.floor(Math.random() * 25);
+            v.decay = Math.floor(Math.random() * 80) + 10;
+            v.pdrop = Math.floor(Math.random() * 100);
+            v.fold = Math.floor(Math.random() * 80);
+            v.fm = Math.floor(Math.random() * 90);
+            v.tone = Math.floor(Math.random() * 90) + 10;
+            selectVoice(selectedVoice, true);
+        });
+        document.getElementById('mutateBtn').addEventListener('click', () => {
+            initAudio();
+            voices.forEach((v, i) => {
+                v.pitch = Math.max(10, Math.min(95, v.pitch + Math.floor(Math.random() * 24 - 12)));
+                v.fold = Math.max(0, Math.min(95, v.fold + Math.floor(Math.random() * 30 - 15)));
+                grid[i] = generateEuclideanRow(Math.floor(Math.random() * 6) + 2, NUM_STEPS);
+            });
+            selectVoice(selectedVoice, false);
+            document.getElementById('statusText').textContent = 'MUTATED ALL 8 VOICES + EUCLIDEAN GROOVE';
+        });
+
+        VOICE_PARAMS.forEach(p => {
+            document.getElementById(`${p}Slider`).addEventListener('input', (e) => {
+                const val = parseInt(e.target.value, 10);
+                voices[selectedVoice][p] = val;
+                document.getElementById(`${p}Val`).textContent = `${val}%`;
+                drawContour();
+            });
+        });
+
+        document.getElementById('driveSlider').addEventListener('input', (e) => {
+            document.getElementById('driveVal').textContent = `${e.target.value}%`;
+            updateTapeDrive();
+        });
+        document.getElementById('compSlider').addEventListener('input', (e) => {
+            document.getElementById('compVal').textContent = `${e.target.value}%`;
+            updateGlueComp();
+        });
+        document.getElementById('ringSlider').addEventListener('input', (e) => {
+            document.getElementById('ringVal').textContent = `${e.target.value}%`;
+            updateRingMod();
+        });
+        document.getElementById('dryWetSlider').addEventListener('input', (e) => {
+            document.getElementById('dryWetVal').textContent = `${e.target.value}% WET`;
+            updateDryWet();
+        });
+        document.getElementById('mvolSlider').addEventListener('input', (e) => {
+            const val = parseInt(e.target.value, 10);
+            document.getElementById('mvolVal').textContent = `${val}%`;
+            if (masterGain) masterGain.gain.value = val / 100;
+        });
+
+        // 16-bit 44100Hz Mono WAV Export
+        document.getElementById('exportBarBtn').addEventListener('click', () => {
+            initAudio();
+            if (isRecording) return;
+            recordedChunks = [];
+            isRecording = true;
+            if (!isPlaying) togglePlay();
+            const durMs = (60 / bpm) * 4 * 1000 + 80;
+            document.getElementById('statusText').textContent = 'RECORDING 1 BAR FOR 16-BIT 44.1kHz WAV EXPORT...';
+            setTimeout(() => {
+                isRecording = false;
+                let total = 0;
+                for (const c of recordedChunks) total += c.length;
+                const merged = new Float32Array(total);
+                let off = 0;
+                for (const c of recordedChunks) { merged.set(c, off); off += c.length; }
+
+                const targetSR = 44100;
+                const ratio = audioCtx.sampleRate / targetSR;
+                const outLen = Math.max(1, Math.floor(merged.length / ratio));
+                const dataSize = outLen * 2;
+                const buf = new ArrayBuffer(44 + dataSize);
+                const view = new DataView(buf);
+                const ws = (o, s) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
+                ws(0, 'RIFF'); view.setUint32(4, 36 + dataSize, true); ws(8, 'WAVE'); ws(12, 'fmt ');
+                view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+                view.setUint32(24, targetSR, true); view.setUint32(28, targetSR * 2, true);
+                view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+                ws(36, 'data'); view.setUint32(40, dataSize, true);
+                for (let i = 0; i < outLen; i++) {
+                    const idx = Math.floor(i * ratio);
+                    const s = Math.max(-1, Math.min(1, merged[idx] || 0));
+                    view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+                }
+                const url = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `AETHER8_BAR_${bpm}BPM_16B_44100_MONO.wav`;
+                a.click();
+                URL.revokeObjectURL(url);
+                document.getElementById('statusText').textContent = `EXPORTED: AETHER8_BAR_${bpm}BPM_16B_44100_MONO.wav`;
+                recordedChunks = [];
+            }, durMs);
+        });
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' && e.target.tagName !== 'INPUT') {
+                e.preventDefault();
+                togglePlay();
+            }
+        });
+        window.addEventListener('resize', drawContour);
+
+        // Init UI
+        selectVoice(0, false);
+    </script>
+</body>
+</html>
